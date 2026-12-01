@@ -20,6 +20,7 @@ type Data struct {
 	Times          Times
 	ResponseHeader http.Header
 	RequestHeader  http.Header
+	URL            *url.URL
 }
 
 // upstream definition for the server we're proxying data to
@@ -52,6 +53,8 @@ func NewHandler(targetURL string, timeout time.Duration, ch chan<- Data) (http.H
 
 		var d Data
 		d.Times.Start = time.Now()
+		reqURL := *r.URL
+		d.URL = &reqURL
 		d.Error = handleRequest(transport, w, &d, r, u)
 		d.Times.End = time.Now()
 

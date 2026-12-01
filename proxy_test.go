@@ -57,7 +57,7 @@ func sendRequest(t *testing.T, target *httptest.Server, mchan chan proxy.Data) *
 
 	req, err := http.NewRequest(
 		http.MethodPost,
-		prx.URL+"/some/path",
+		prx.URL+"/some/path?some=query",
 		strings.NewReader(requestBody),
 	)
 	require.NoError(t, err)
@@ -103,6 +103,26 @@ func TestSuccessfulRequestProxying(t *testing.T) {
 	}
 }
 
+func TestRequestURLReporting(t *testing.T) {
+	mchan := make(chan proxy.Data, 10)
+
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		writeResponse(w, responseBody, responseHeaders)
+	}))
+	defer target.Close()
+
+	sendRequest(t, target, mchan)
+
+	select {
+	case data := <-mchan:
+		require.NotNil(t, data.URL, "reported URL must be set")
+		require.Equal(t, "/some/path", data.URL.Path, "reported path must match")
+		require.Equal(t, "some=query", data.URL.RawQuery, "reported query must match")
+	default:
+		require.Fail(t, "Proxy must have published a data item")
+	}
+}
+
 func TestErroredRequestProxying(t *testing.T) {
 	mchan := make(chan proxy.Data, 10)
 
@@ -140,7 +160,11 @@ func TestBrokenUpstreamConnection(t *testing.T) {
 	select {
 	case data := <-mchan:
 		require.Equal(t, http.StatusServiceUnavailable, data.StatusCode, "Published status must be 503")
+		require.NotNil(t, data.URL, "reported URL must be set")
+		require.Equal(t, "/some/path", data.URL.Path, "reported path must match")
+		require.Equal(t, "some=query", data.URL.RawQuery, "reported query must match")
 	default:
+		require.Fail(t, "Proxy must have published a data item")
 	}
 }
 
